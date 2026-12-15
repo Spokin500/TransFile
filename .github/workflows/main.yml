@@ -1,24 +1,25 @@
 name: Build APK
 
-# Ne zaman çalışsın?
 on:
   push:
     branches: [ "main", "master" ]
   pull_request:
     branches: [ "main", "master" ]
-  workflow_dispatch: {}   # Elle "Run workflow" ile de tetiklenebilir
+  workflow_dispatch: {}        # Actions sekmesinden elle "Run workflow" da çalışır
 
 permissions:
   contents: read
 
 jobs:
-  build-apk:
+  build:
     name: Debug APK Derle
     runs-on: ubuntu-latest
 
     steps:
-      - name: Depoyu çek
+      - name: Depoyu cek
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: JDK 17 kur
         uses: actions/setup-java@v4
@@ -31,13 +32,13 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Gradle önbelleğini göster
+      - name: Gradle surumunu goster
         run: gradle --version
 
       - name: Debug APK derle
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
-      - name: APK'yı yükle (artifact)
+      - name: APK yukle (artifact)
         if: success()
         uses: actions/upload-artifact@v4
         with:
@@ -45,12 +46,3 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 30
-
-      # (Opsiyonel) Etiket push edilince APK'yı Release'e ekle
-      - name: Release oluştur ve APK ekle
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: app/build/outputs/apk/debug/*.apk
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
