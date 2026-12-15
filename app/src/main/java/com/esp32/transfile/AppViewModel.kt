@@ -11,6 +11,7 @@ import com.esp32.transfile.data.Esp32Client
 import com.esp32.transfile.data.FileEntry
 import com.esp32.transfile.data.NetBinder
 import com.esp32.transfile.data.Prefs
+import com.esp32.transfile.data.WifiNet
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,6 +48,8 @@ data class UiState(
     val info: DeviceInfo? = null,
     val path: String = "/",
     val items: List<FileEntry> = emptyList(),
+    val wifiNets: List<WifiNet> = emptyList(),
+    val scanningWifi: Boolean = false,
     val transfers: List<Transfer> = emptyList(),
     val message: String? = null,
     val error: String? = null
@@ -328,13 +331,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _state.update { it.copy(busy = true) }
             try {
-                val (connected, ip) = requireClient().setWifi(ssid.trim(), pass)
-                val msg = if (ssid.isBlank()) "Wi-Fi bağlantısı kapatıldı"
-                else if (connected) "Bağlandı · IP: $ip" else "Bağlanamadı (SSID/şifre?)"
+                val (connected, ip, internet) = requireClient().setWifi(ssid.trim(), pass)
+                val msg = when {
+                    ssid.isBlank() -> "Wi-Fi bağlantısı kapatıldı"
+                    connected -> "Bağlandı · IP: $ip" + if (internet) " · internet açık" else ""
+                    else -> "Bağlanamadı (SSID/şifre?)"
+                }
                 _state.update { it.copy(busy = false, message = msg) }
                 refreshInfo()
             } catch (e: Exception) {
                 _state.update { it.copy(busy = false, error = e.message) }
+            }
+        }
+    }
+
+    /** Çevredeki Wi-Fi ağlarını tarar (kurulum ekranı). */
+    fun scanWifi() {
+        viewModelScope.launch {
+            _state.update { it.copy(scanningWifi = true) }
+            try {
+                val nets = requireClient().scanWifi().sortedByDescending { it.rssi }
+                _state.update { it.copy(scanningWifi = false, wifiNets = nets) }
+            } catch (e: Exception) {
+                _state.update { it.copy(scanningWifi = false, error = "Tarama hatası: ${e.message}") }
             }
         }
     }

@@ -24,12 +24,13 @@ import javax.net.SocketFactory
  *
  * API sözleşmesi (ESP32_TransFile.ino ile birebir uyumlu):
  *   GET  /api/info                                  -> cihaz bilgisi
+ *   GET  /api/scan                                  -> {"ok":true,"nets":[{"ssid","rssi","enc","ch"}]}
  *   GET  /api/list?path=/                           -> {"ok":true,"items":[...]}
  *   POST /api/delete?path=...                       -> {"ok":true}
  *   POST /api/rename?path=...&name=...              -> {"ok":true}
  *   POST /api/mkdir?path=...                        -> {"ok":true}
  *   POST /api/text?path=...&name=...&content=...    -> {"ok":true}
- *   POST /api/wifi?ssid=...&pass=...                -> {"ok":true,"connected":bool,"ip":...}
+ *   POST /api/wifi?ssid=...&pass=...                -> {"ok":true,"connected":bool,"ip":...,"internet":bool}
  *   POST /api/format?confirm=YES                    -> {"ok":true}
  *   POST /api/reboot                                -> {"ok":true}
  *   POST /api/upload?path=/  (multipart, alan adı: file) -> {"ok":true,"written":N}
@@ -123,10 +124,25 @@ class Esp32Client(
         OpResult(true, "Not kaydedildi")
     }
 
-    suspend fun setWifi(ssid: String, pass: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+    suspend fun setWifi(ssid: String, pass: String): Triple<Boolean, String, Boolean> = withContext(Dispatchers.IO) {
         val s = postReq("api/wifi", mapOf("ssid" to ssid, "pass" to pass))
         val o = JSONObject(s)
-        o.optBoolean("connected") to o.optString("ip")
+        Triple(o.optBoolean("connected"), o.optString("ip"), o.optBoolean("internet"))
+    }
+
+    /** Çevredeki Wi-Fi ağlarını tarar (kurulum ekranı). ~2-4 sn sürebilir. */
+    suspend fun scanWifi(): List<WifiNet> = withContext(Dispatchers.IO) {
+        val s = exec(Request.Builder().url(urlFor("api/scan", emptyMap())).get().build())
+        val arr = JSONObject(s).optJSONArray("nets") ?: return@withContext emptyList()
+        (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            WifiNet(
+                ssid = o.optString("ssid"),
+                rssi = o.optInt("rssi"),
+                enc = o.optBoolean("enc"),
+                ch = o.optInt("ch")
+            )
+        }
     }
 
     suspend fun format(): OpResult = withContext(Dispatchers.IO) {
@@ -224,6 +240,7 @@ class Esp32Client(
         apIp = o.optString("apIp"),
         staConnected = o.optBoolean("staConnected"),
         staIp = o.optString("staIp"),
+        internet = o.optBoolean("internet"),
         clients = o.optInt("clients"),
         mac = o.optString("mac"),
         rssi = o.optInt("rssi"),

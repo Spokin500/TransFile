@@ -21,6 +21,7 @@ data class DeviceInfo(
     val apIp: String = "",
     val staConnected: Boolean = false,
     val staIp: String = "",
+    val internet: Boolean = false,
     val clients: Int = 0,
     val mac: String = "",
     val rssi: Int = 0,
@@ -37,6 +38,23 @@ data class FileEntry(
     val dir: Boolean,
     val mtime: Long
 )
+
+/** /api/scan bir kablosuz ağ */
+data class WifiNet(
+    val ssid: String,
+    val rssi: Int,
+    val enc: Boolean,
+    val ch: Int
+) {
+    /** 1-4 arası sinyal seviyesi */
+    val level: Int
+        get() = when {
+            rssi > -55 -> 4
+            rssi > -67 -> 3
+            rssi > -78 -> 2
+            else -> 1
+        }
+}
 
 /** Kullanıcıya gösterilecek basit sonuç */
 data class OpResult(val ok: Boolean, val message: String)
